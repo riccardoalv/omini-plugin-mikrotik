@@ -1,5 +1,5 @@
 import pytest
-from omini_sdk import PluginError
+from omini_sdk import ArpEntry, PluginError
 
 from omini_mikrotik.collect import (
     collect,
@@ -538,3 +538,25 @@ def test_a_missing_menu_is_not_found():
     with pytest.raises(NotFound) as e:
         c.get("/ipv6/neighbor")
     assert e.value.resource == "/ipv6/neighbor" and e.value.detail == "no such command"
+
+
+@pytest.mark.skipif(
+    "state" not in ArpEntry.model_fields, reason="needs an omini-sdk whose ArpEntry has state"
+)
+def test_neighbor_state():
+    from omini_mikrotik.collect import resolved
+
+    rows = [
+        {"address": "192.168.88.10", "mac-address": "AA:00:00:00:00:10", "status": "reachable"},
+        {"address": "192.168.88.11", "mac-address": "AA:00:00:00:00:11", "status": "stale"},
+        {"address": "192.168.88.12", "mac-address": "AA:00:00:00:00:12", "status": "failed"},
+        {"address": "192.168.88.13", "mac-address": "AA:00:00:00:00:13"},  # static: no status
+        {"address": "192.168.88.14", "mac-address": "AA:00:00:00:00:14", "status": "delay"},
+    ]
+    got = {e.ip: e.state for e in resolved(rows)}
+    assert got == {
+        "192.168.88.10": "reachable",
+        "192.168.88.11": "stale",
+        "192.168.88.13": None,
+        "192.168.88.14": "delay",
+    }

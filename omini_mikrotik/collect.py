@@ -548,8 +548,16 @@ def resolved(rows: list[dict[str, Any]]) -> list[ArpEntry]:
             continue
         if status in ("failed", "incomplete") or flag(r.get("complete")) is False:
             continue
-        out.append(ArpEntry(ip=r["address"], mac=m, interface=r.get("interface") or None))
+        extra = {"state": status} if status in NEIGHBOR_STATES and STATE_KNOWN else {}
+        out.append(ArpEntry(ip=r["address"], mac=m, interface=r.get("interface") or None, **extra))
     return out
+
+
+# RouterOS reports Linux's neighbor states; Omini uses them to tell a host that
+# answers lately (reachable, delay, probe) from one the router only remembers
+# (stale). An older Omini does not know the field: it is left out there.
+NEIGHBOR_STATES = {"reachable", "delay", "probe", "stale", "permanent"}
+STATE_KNOWN = "state" in ArpEntry.model_fields
 
 
 def ndp_field(c: Client, missing: list[str]) -> dict[str, Any]:
