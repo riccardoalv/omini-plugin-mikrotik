@@ -1021,6 +1021,8 @@ def collect(cfg: Config) -> list[Device]:
             "wireless clients", missing, lambda: legacy_wireless(c), []
         )
         wifi_pkgs = optional("Wi-Fi interfaces", missing, lambda: wireless.read_packages(c), [])
+        awake = optional("Wi-Fi monitor", missing, lambda: wireless.awake(c, wifi_pkgs), set())
+        ifaces = [i.model_copy(update={"up": True}) if i.name in awake else i for i in ifaces]
         host = urlparse(c.base).hostname or c.base
         has_wireless = any(i.type == "wireless" for i in ifaces)
         role = "router" if routing else "ap" if has_wireless else "switch"

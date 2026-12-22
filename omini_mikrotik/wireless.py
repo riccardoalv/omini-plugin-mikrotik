@@ -124,6 +124,7 @@ class Package:
     menu: str  # WIFI or WIRELESS
     rows: list[dict[str, Any]]
     cap: dict[str, Any] = field(default_factory=dict)
+    monitors: dict[str, dict[str, Any] | None] = field(default_factory=dict)
 
     @property
     def legacy(self) -> bool:
@@ -140,6 +141,21 @@ class Package:
 
     def width(self, r: dict[str, Any]) -> int | None:
         return width_of(r.get("channel-width" if self.legacy else "channel.width"))
+
+    def monitored(self, r: dict[str, Any]) -> bool:
+        """Whether the radio is worth a monitor read: the legacy package's when
+        running; the wifi package's whenever it is enabled, since there
+        ``running=false`` only means no client is connected (riccardoalv/omini#67)."""
+        if self.legacy:
+            return bool(flag(r.get("running")))
+        return not flag(r.get("disabled"))
+
+    def monitor(self, c: Client, r: dict[str, Any]) -> dict[str, Any] | None:
+        """The radio's monitor, read once per collection."""
+        name = text(r.get("name"))
+        if name not in self.monitors:
+            self.monitors[name] = try_monitor(c, self.menu, name) if self.monitored(r) else None
+        return self.monitors[name]
 
     def radios(self) -> list[dict[str, Any]]:
         return [
@@ -193,7 +209,7 @@ def radio(c: Client, pkg: Package, r: dict[str, Any]) -> Radio | None:
     name = text(r.get("name"))
     disabled = flag(r.get("disabled"))
     fixed = pkg.freq(r)
-    m = try_monitor(c, pkg.menu, name) if flag(r.get("running")) else None
+    m = pkg.monitor(c, r)
     now = monitor_freq(m or {})
     band = pkg.band(r) or band_of_freq(now or fixed or 0)
     if band is None:
@@ -209,6 +225,29 @@ def radio(c: Client, pkg: Package, r: dict[str, Any]) -> Radio | None:
         tx_power_dbm=power,
         enabled=None if disabled is None else not disabled,
     )
+
+
+def awake(c: Client, pkgs: list[Package]) -> set[str]:
+    """The wifi package's interfaces RouterOS says are not running that are up:
+    a radio whose monitor says it runs (``running-ap``) with no client connected,
+    and the enabled virtual interfaces on it."""
+    out: set[str] = set()
+    for p in pkgs:
+        if p.legacy:
+            continue
+        for r in p.radios():
+            if flag(r.get("running")):
+                continue
+            if text((p.monitor(c, r) or {}).get("state")).startswith("running"):
+                out.add(text(r.get("name")))
+        out |= {
+            text(r.get("name"))
+            for r in p.rows
+            if text(r.get("master-interface")) in out
+            and not flag(r.get("running"))
+            and not flag(r.get("disabled"))
+        }
+    return out
 
 
 def station(pkg: Package, r: dict[str, Any]) -> bool:
@@ -256,7 +295,7 @@ def set_channel(c: Client, j: Journal, value: Any) -> None:
         raise PluginError(
             f"{name} is managed by CAPsMAN: change its channel on the CAPsMAN controller"
         )
-    m = try_monitor(c, pkg.menu, name) if flag(row.get("running")) else None
+    m = pkg.monitor(c, row)
     band = pkg.band(row) or band_of_freq(monitor_freq(m or {}) or pkg.freq(row) or 0)
     if band is None:
         raise PluginError(f"RouterOS did not say the band of {name}: nothing was changed")

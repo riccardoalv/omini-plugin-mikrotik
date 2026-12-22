@@ -65,6 +65,38 @@ def test_a_station_is_a_wireless_uplink(routeros, cfg):
     assert "wifi3" not in radios(rt)  # a virtual interface is no radio
 
 
+def idle(routeros, name):
+    """RouterOS's wifi package says running=false when no client is connected."""
+    routeros.row("/interface", name=name)["running"] = "false"
+    routeros.row("/interface/wifi", name=name)["running"] = "false"
+
+
+def test_an_idle_radio_is_up(routeros, cfg):
+    # riccardoalv/omini#67: an AP with no clients showed its radio down, without a channel.
+    idle(routeros, "wifi2")
+    [rt] = collect(cfg)
+    two = radios(rt)["wifi2"]
+    assert (two.channel, two.tx_power_dbm, two.enabled) == (6, 17, True)
+    assert next(i for i in rt.interfaces if i.name == "wifi2").up is True
+
+
+def test_a_radio_the_monitor_says_is_not_running_stays_down(routeros, cfg):
+    idle(routeros, "wifi2")
+    next(m for m in routeros.rows("/interface/wifi/monitor") if m["name"] == "wifi2")["state"] = (
+        "no-channel-available"
+    )
+    [rt] = collect(cfg)
+    assert next(i for i in rt.interfaces if i.name == "wifi2").up is False
+
+
+def test_a_disabled_radio_is_not_monitored(routeros, cfg):
+    routeros.row("/interface/wifi", name="wifi2").update(disabled="true", running="false")
+    routeros.row("/interface", name="wifi2").update(disabled="true", running="false")
+    [rt] = collect(cfg)
+    assert radios(rt)["wifi2"].enabled is False
+    assert sum(p == "/rest/interface/wifi/monitor" for m, p in routeros.calls) == 1
+
+
 def test_legacy_wireless_radios(routeros, cfg):
     del routeros.routes["/rest/interface/wifi"]
     routeros.routes["/rest/interface/wireless"] = [
