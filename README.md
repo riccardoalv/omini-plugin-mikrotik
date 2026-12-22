@@ -203,8 +203,8 @@ A collection only reads: every request is a `GET` to `https://<router>/rest/<men
 | `/interface/pppoe-client` | the port a PPPoE WAN runs on | [PPPoE](https://help.mikrotik.com/docs/display/ROS/PPPoE) |
 | `/ip/address` | interface IPs, VLAN subnets | [IP Addressing](https://help.mikrotik.com/docs/display/ROS/IP+Addressing) |
 | `/ip/route` | default routes of the `main` table → WAN interface and gateway status (`active`) | [IP Routing](https://help.mikrotik.com/docs/display/ROS/IP+Routing) |
-| `/ip/arp` | ARP (failed / incomplete entries left out) | [ARP](https://help.mikrotik.com/docs/display/ROS/ARP) |
-| `/ipv6/neighbor` | IPv6 neighbors, like ARP (entries without a MAC, failed or incomplete left out); none when the IPv6 package is off or the read fails | [IPv6 Neighbor Discovery](https://help.mikrotik.com/docs/display/ROS/IPv6+Neighbor+Discovery) |
+| `/ip/arp` | ARP (failed / incomplete entries left out); each entry's `status` is reported as its `state` when Omini knows it (`reachable`, `delay`, `probe`, `stale`, `permanent`; any other left out) | [ARP](https://help.mikrotik.com/docs/display/ROS/ARP) |
+| `/ipv6/neighbor` | IPv6 neighbors, like ARP (entries without a MAC, failed or incomplete left out; `state` as for ARP); none when the IPv6 package is off or the read fails | [IPv6 Neighbor Discovery](https://help.mikrotik.com/docs/display/ROS/IPv6+Neighbor+Discovery) |
 | `/ip/dhcp-server/lease` | leases with `status=bound`; static leases (reservations) |
 | `/ipv6/dhcp-server/binding` | DHCPv6 bindings with `status=bound` of one address (`/128`; delegated prefixes are no device's address): the address, the MAC (the binding's `mac-address` if RouterOS gives it, else the one inside a DUID-LL or DUID-LLT; a binding without either is left out), `expires-after` | [DHCP](https://help.mikrotik.com/docs/display/ROS/DHCP) |
 | `/ipv6/route` | IPv6 default routes (`::/0`) of the `main` table → gateways named `<interface> IPv6` (or their comment), on routers only | [IP Routing](https://help.mikrotik.com/docs/display/ROS/IP+Routing) |
